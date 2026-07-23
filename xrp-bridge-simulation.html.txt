@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>XRP Bridge-Preis-Simulation · foliologic. research</title>
+<meta name="description" content="Open-source constraint model: What minimum XRP price is mechanically required for institutional bridge transactions in specific trade corridors?" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700&family=Open+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg:        #0f1a28;
+    --surface:   #162033;
+    --surface2:  #1a2d42;
+    --border:    #243548;
+    --border2:   #2e4158;
+    --text:      #e0ddd6;
+    --text2:     #7a8a98;
+    --text3:     #3d5060;
+    --accent:    #3a9ab5;
+    --accent-dim:#2a7a95;
+    --green:     #4aaec0;
+    --red:       #e06060;
+    --gold:      #d4c06a;
+    --gold-dim:  #a8944a;
+    --teal:      #2A758D;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Open Sans', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { font-family: 'Cormorant Garamond', serif; }
+  .mono { font-family: 'IBM Plex Mono', monospace; }
+  code { font-family: 'IBM Plex Mono', monospace; color: var(--text2); }
+
+  .wrap { max-width: 640px; margin: 0 auto; padding: 24px 16px 64px; }
+
+  /* Cards */
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+
+  /* Result card */
+  .result-card {
+    background: linear-gradient(135deg, rgba(42,117,141,0.12) 0%, var(--surface) 60%);
+    border: 1px solid rgba(58,154,181,0.25);
+    border-radius: 10px; padding: 20px; margin-bottom: 16px;
+    box-shadow: 0 0 40px rgba(42,117,141,0.06), inset 0 1px 0 rgba(58,154,181,0.08);
+  }
+
+  /* Buttons */
+  .preset-btn {
+    font-family: 'Open Sans', sans-serif; font-size: 12px; font-weight: 500;
+    padding: 6px 12px; border-radius: 20px;
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--text2); cursor: pointer; transition: all 0.2s;
+  }
+  .preset-btn:hover { border-color: var(--accent-dim); color: var(--text); background: rgba(42,117,141,0.1); }
+
+  .group-btn {
+    font-family: 'Open Sans', sans-serif; font-size: 11px; font-weight: 500;
+    background: none; border: none; cursor: pointer; transition: color 0.2s; padding: 2px 4px;
+  }
+  .group-btn.all { color: var(--text3); } .group-btn.all:hover { color: var(--accent); }
+  .group-btn.none { color: var(--text3); } .group-btn.none:hover { color: var(--red); }
+
+  /* Corridor groups */
+  .group { border-radius: 10px; padding: 10px; border: 1px solid; margin-bottom: 10px; }
+  .group-BRICS  { border-color: rgba(180,60,60,0.25); background: rgba(180,60,60,0.04); }
+  .group-Gulf   { border-color: rgba(212,192,106,0.25); background: rgba(212,192,106,0.04); }
+  .group-Sanc   { border-color: rgba(140,80,180,0.25); background: rgba(140,80,180,0.04); }
+  .group-APAC   { border-color: rgba(42,117,141,0.25); background: rgba(42,117,141,0.04); }
+  .group-AFLA   { border-color: rgba(80,120,180,0.25); background: rgba(80,120,180,0.04); }
+
+  .group-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .group-name { font-family: 'Open Sans', sans-serif; font-size: 11px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: 0.5px; }
+  .group-vol { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--text3); margin-right: 6px; }
+
+  /* Corridor rows */
+  .cor-row { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; cursor: pointer; transition: background 0.15s; }
+  .cor-row:hover { background: rgba(255,255,255,0.03); }
+  .cor-row.active { background: rgba(58,154,181,0.06); }
+  .cor-row input[type="checkbox"] { accent-color: var(--accent); flex-shrink: 0; width: 15px; height: 15px; }
+  .cor-info { flex: 1; min-width: 0; }
+  .cor-top { display: flex; justify-content: space-between; align-items: center; }
+  .cor-name { font-size: 14px; color: var(--text); }
+  .cor-vol { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--text3); flex-shrink: 0; margin-left: 4px; }
+  .cor-meta { display: flex; gap: 6px; align-items: center; font-size: 11px; margin-top: 1px; }
+  .cor-type { padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: 600; }
+  .type-commodity  { background: rgba(200,120,40,0.15); color: #c8943a; }
+  .type-trade      { background: rgba(120,140,160,0.15); color: var(--text2); }
+  .type-remittance { background: rgba(60,160,120,0.15); color: #4aae80; }
+  .type-sanctioned { background: rgba(140,80,180,0.15); color: #a870c0; }
+  .cor-detail { color: var(--text3); }
+  .cor-note { color: var(--text3); opacity: 0.7; }
+
+  /* Slider */
+  input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 5px; border-radius: 3px; background: var(--border); outline: none; }
+  input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); cursor: pointer; border: 2px solid var(--bg); box-shadow: 0 0 8px rgba(58,154,181,0.3); }
+  input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); cursor: pointer; border: 2px solid var(--bg); }
+
+  /* Result number colors */
+  .price-low  { color: var(--green); }
+  .price-mid  { color: var(--gold); }
+  .price-high { color: var(--accent); }
+  .price-extreme { color: var(--red); }
+
+  /* Bars */
+  .bar-track { background: var(--border); border-radius: 4px; height: 10px; overflow: hidden; flex: 1; }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width 0.4s ease; }
+  .bar-accent { background: var(--accent); opacity: 0.5; }
+  .bar-gold   { background: var(--gold); opacity: 0.5; }
+  .bar-green  { background: var(--green); opacity: 0.5; }
+  .bar-blue   { background: #5ab8cc; opacity: 0.5; }
+  .bar-gray   { background: var(--text3); opacity: 0.5; }
+
+  /* Floor cards */
+  .floor-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .floor-card { border-radius: 8px; padding: 12px; text-align: center; border: 1px solid; }
+  .floor-card.binding { border-color: rgba(58,154,181,0.35); background: rgba(58,154,181,0.06); }
+  .floor-card.dim { border-color: var(--border); background: rgba(15,26,40,0.4); }
+
+  /* Stats grid */
+  .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .stat { background: rgba(15,26,40,0.4); border-radius: 6px; padding: 8px; text-align: center; }
+  .stat-label { font-size: 10px; color: var(--text3); margin-bottom: 2px; }
+  .stat-val { font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 600; }
+
+  /* Bar rows */
+  .bar-row { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 6px; }
+  .bar-label { width: 110px; text-align: right; color: var(--text3); flex-shrink: 0; font-size: 11px; }
+  .bar-val { width: 50px; text-align: right; font-family: 'IBM Plex Mono', monospace; color: var(--text2); flex-shrink: 0; font-size: 11px; }
+
+  /* Assume toggle */
+  .assume-btn {
+    width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 16px; display: flex; justify-content: space-between; align-items: center;
+    cursor: pointer; color: var(--text); transition: border-color 0.2s; font-family: 'Open Sans', sans-serif;
+  }
+  .assume-btn:hover { border-color: var(--border2); }
+  .assume-body { background: var(--surface); border: 1px solid var(--border); border-top: none; border-radius: 0 0 10px 10px; padding: 16px; display: none; }
+  .assume-body.open { display: block; }
+  .assume-body p { font-size: 12px; color: var(--text3); line-height: 1.6; margin-bottom: 10px; }
+  .assume-body p:last-child { margin-bottom: 0; }
+  .assume-body .hl { color: var(--text2); }
+
+  /* Disclaimer */
+  .disclaimer {
+    border: 1px solid rgba(212,192,106,0.2); background: rgba(212,192,106,0.04);
+    border-radius: 10px; padding: 14px 16px; margin-bottom: 20px;
+    background-image: repeating-linear-gradient(-45deg, transparent, transparent 10px, rgba(212,192,106,0.02) 10px, rgba(212,192,106,0.02) 20px);
+  }
+  .disclaimer p { font-size: 12px; color: rgba(212,192,106,0.7); line-height: 1.55; }
+
+  /* Footer */
+  .footer { text-align: center; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
+  .footer-brand { font-family: 'Cormorant Garamond', serif; font-size: 16px; font-weight: 600; color: var(--accent); opacity: 0.6; }
+  .footer-brand span { color: var(--teal); }
+  .footer-sub { font-size: 11px; color: var(--text3); margin-top: 4px; }
+  .footer-links { font-size: 11px; color: var(--text3); margin-top: 8px; }
+  .footer-links a { color: var(--text3); text-decoration: none; transition: color 0.2s; }
+  .footer-links a:hover { color: var(--text2); }
+
+  /* Empty state */
+  .empty { padding: 40px; text-align: center; color: var(--text3); font-size: 13px; }
+
+  /* Fade in */
+  .fade-in { animation: fadeIn 0.3s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  @media (max-width: 480px) {
+    .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    .cor-note { display: none; }
+    .bar-label { width: 85px; font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+
+  <!-- Header -->
+  <header style="margin-bottom: 24px;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
+      <div>
+        <div style="font-size: 12px; font-weight: 600; color: var(--accent); letter-spacing: 0.5px; margin-bottom: 4px;">foliologic<span style="color: var(--teal);">.</span> research</div>
+        <h1 id="h-title" style="font-size: 22px; font-weight: 600; color: var(--text); line-height: 1.2;"></h1>
+      </div>
+      <button onclick="toggleLang()" style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text2); cursor: pointer; margin-top: 4px; transition: all 0.2s;" onmouseover="this.style.borderColor='var(--accent-dim)'" onmouseout="this.style.borderColor='var(--border)'">
+        <span id="lang-btn">EN</span>
+      </button>
+    </div>
+    <p id="h-sub" style="font-size: 13px; color: var(--text2); line-height: 1.6;"></p>
+  </header>
+
+  <div class="disclaimer"><p id="d-text"></p></div>
+
+  <div id="presets" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px;"></div>
+  <div id="corridors"></div>
+
+  <!-- Adoption slider -->
+  <div class="card" style="margin-top: 6px;">
+    <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px;">
+      <span id="a-label" style="font-size: 13px; color: var(--text2);"></span>
+      <span id="a-val" class="mono" style="font-size: 22px; font-weight: 700; color: var(--accent);"></span>
+    </div>
+    <input type="range" id="a-slider" min="1" max="100" value="20" />
+    <div style="display: flex; justify-content: space-between; font-size: 11px; color: var(--text3); margin-top: 6px;">
+      <span id="a-lo"></span><span id="a-mi"></span><span id="a-hi"></span>
+    </div>
+    <div id="a-note" style="font-size: 11px; color: var(--text3); margin-top: 8px; text-align: center;"></div>
+  </div>
+
+  <!-- Advanced parameters (optional) -->
+  <button class="assume-btn" id="adv-btn" onclick="toggleAdv()" style="margin-top: 4px; margin-bottom: 0;">
+    <span id="adv-label" style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text3);"></span>
+    <span id="adv-arrow" style="font-size: 11px; color: var(--text3);">▼</span>
+  </button>
+  <div class="assume-body" id="adv-body" style="margin-bottom: 16px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+      <span id="adv-note" style="font-size: 11px; color: var(--text3); font-style: italic;"></span>
+      <button onclick="resetAdv()" style="font-family:'Open Sans',sans-serif;font-size:10px;padding:3px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text3);cursor:pointer;transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent-dim)'" onmouseout="this.style.borderColor='var(--border)'"><span id="adv-reset-txt"></span></button>
+    </div>
+    <div id="adv-sliders"></div>
+  </div>
+
+  <div id="results"></div>
+
+  <!-- Assumptions toggle -->
+  <button class="assume-btn" id="assume-btn" onclick="toggleAssume()">
+    <span id="assume-label" style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text2);"></span>
+    <span id="assume-arrow" style="font-size: 11px; color: var(--text3);">▼</span>
+  </button>
+  <div class="assume-body" id="assume-body"><div id="assume-content"></div></div>
+
+  <div style="text-align: center; margin-top: 20px;">
+    <p id="method-note" style="font-size: 11px; color: var(--text3); line-height: 1.6;"></p>
+  </div>
+
+  <footer class="footer">
+    <div class="footer-brand">foliologic<span>.</span> research</div>
+    <div class="footer-sub" id="f-sub"></div>
+    <div class="footer-links">
+      <a href="https://foliologic.app">foliologic.app</a>
+      <span style="margin: 0 6px;">·</span>
+      <a href="https://github.com/foliologic">GitHub</a>
+    </div>
+  </footer>
+</div>
+
+<script>
+// Defaults (for reset)
+const DEFAULTS={SUPPLY:57e9,FREE_FLOAT:15e9,CURRENT_PRICE:1.35,ETF_USD:1.1e9,MM_PCT:0.05,CONC:0.002,REF_SLIP:0.01,INST_SLIP:0.001,PAY_MULT:2.5,BUF_MULT:4,CONVEX:1.3};
+let SUPPLY=57e9,FREE_FLOAT=15e9,CURRENT_PRICE=1.35,ETF_USD=1.1e9;
+let MM_PCT=0.05,CONC=0.002,REF_SLIP=0.01,INST_SLIP=0.001,PAY_MULT=2.5,BUF_MULT=4,CONVEX=1.3;
+
+let lang='de';
+const I={
+  de:{
+    title:'XRP Bridge-Preis-Simulation',
+    sub:'Welchen Mindestpreis braucht XRP, damit institutionelle Bridge-Transaktionen in spezifischen Handelskorridoren funktionieren? Wähle Korridore und Adoptionsgrad — das Modell berechnet den mechanisch notwendigen Preisboden.',
+    disclaimer:'Dies ist ein Constraint-Modell, keine Preisprognose. Es berechnet mechanisch notwendige Mindestpreise unter spezifischen Annahmen. Die tatsächliche Adoption, Konkurrenz und Marktdynamik werden abweichen. Keine Anlageberatung.',
+    adoptLabel:'XRP-Adoption in gewählten Korridoren',
+    adoptLo:'1% Piloten',adoptMi:'50% stark',adoptHi:'100% voll',
+    adoptNote:(p,s)=>`Peak-TX skaliert linear mit Adoption: bei ${p}% fließen ${s}% der vollen Peak-TX-Größe`,
+    minPrice:'Mechanischer Mindestpreis',timesPrice:'heutiger Preis',mcap:'MCap',
+    floor1:'Floor 1: Slippage',floor1q:v=>`Kann ${v} TX durchlaufen?`,
+    floor2:'Floor 2: Nachfrage',floor2q:v=>`${v} Working Capital`,
+    binding:'← bindend',
+    sCor:'Korridore',sTrade:'Handel/Jahr',sXrp:'XRP-Flow/Tag',sVel:'⌀ Velocity',
+    wcTitle:'Größte Working-Capital-Treiber',
+    wcNote:'Rohstoff-Korridore (niedrige Velocity, große TXs) dominieren den Working-Capital-Bedarf.',
+    supTitle:p=>`Supply bei ${p}% Adoption`,
+    supEscrow:'Escrow (Ripple)',supMM:'MM Working Capital',supETF:'ETF-gebunden',supFF:'Frei handelbar',
+    ffNote:p=>`Free Float: ${p}% des heutigen Niveaus`,
+    assumeLabel:'Modellannahmen',
+    aF1:'<span class="hl">Floor 1 (Slippage):</span> Peak-TX ÷ (5% Supply × 0.2% effektive Konzentration bei 0.1% Slippage). Bestimmt durch den größten Korridor-Typ. Rohstoff = $150–400M, Remittance = $8–20M. Skaliert linear mit Adoption — bei 1% nur 1% der vollen Peak-TX.',
+    aF2:'<span class="hl">Floor 2 (Strukturell):</span> Pro Korridor: Tagesvolumen (Handel × 2.5) ÷ Korridor-Velocity × 4× Buffer × 2 Orderbuch-Seiten. Summe aller Korridore + ETF-AUM ($1.1B). In XRP-Token umgerechnet → dem Free Float entzogen → konvexe Preiskurve (^1.3).',
+    aWhy:'<span class="hl">Warum Floor 1 meist dominiert:</span> Rohstoff-Korridore (Öl, Gas) erfordern $200–400M Einzeltransaktionen. Dafür braucht XRP einen viel höheren Preis als die strukturelle Nachfrage allein erzeugt. Floor 2 wird bindend bei sehr hoher Adoption (80%+) oder wenn ETF-AUM stark wächst.',
+    aData:'<span class="hl">Daten:</span> UNCTAD Intra-BRICS Report März 2026 ($1.17T). BIS Triennial Survey. World Bank Remittance Matrix. China Customs. Handelsvolumen ≠ Zahlungsflows (×2.5).',
+    methodNote:'Die vollständige Methodik mit Formeln, Datenquellen und bekannten Limitierungen findest du in der begleitenden Datei <code>xrp-simulation-methodik.md</code>. Fehler gefunden? Wir freuen uns über Feedback.',
+    footerSub:'Mechanik-Simulation, keine Preisprognose',
+    empty:'Wähle mindestens einen Korridor',
+    all:'alle',none:'keine',
+    types:{commodity:'Rohstoff',trade:'Handel',remittance:'Remittance',sanctioned:'Sanktioniert'},
+    presets:{sanctioned:'Sanktioniert',brics:'BRICS Kern',gulf:'Golf + Asien',live:'Live (heute)',all:'Alle',reset:'Reset'},
+    groups:{BRICS:'BRICS',Gulf:'Golf & Nahost',Sanc:'Sanktioniert',APAC:'Asien-Pazifik',AFLA:'Afrika & Latam'},
+    advLabel:'Erweiterte Parameter',
+    advNote:'Optional — die Simulation funktioniert mit den Standardwerten. Für Stress-Tests einzelner Annahmen.',
+    advReset:'Zurücksetzen',
+    advP:{mm_pct:'MM-Inventar',conc:'Orderbuch-Konzentration',pay_mult:'Zahlungs-Multiplikator',buf_mult:'MM-Buffer',convex:'Konvexitäts-Exponent',free_float:'Free Float'},
+    advD:{mm_pct:'Anteil des Gesamtsupply bei Market Makern',conc:'Anteil des MM-Inventars innerhalb ±1% Midprice',pay_mult:'Handelsvolumen → tatsächliche Settlement-Flows',buf_mult:'Volatilitätspuffer auf tägliches Working Capital',convex:'Preiseffekt bei Supply-Verknappung',free_float:'Geschätzter frei handelbarer Supply'},
+  },
+  en:{
+    title:'XRP Bridge Price Simulation',
+    sub:'What minimum price does XRP need for institutional bridge transactions in specific trade corridors to work? Select corridors and adoption level — the model calculates the mechanically required price floor.',
+    disclaimer:'This is a constraint model, not a price forecast. It calculates mechanically required minimum prices under specific assumptions. Actual adoption, competition, and market dynamics will differ. Not investment advice.',
+    adoptLabel:'XRP adoption in selected corridors',
+    adoptLo:'1% pilots',adoptMi:'50% strong',adoptHi:'100% full',
+    adoptNote:(p,s)=>`Peak TX scales linearly with adoption: at ${p}%, ${s}% of full peak TX size flows`,
+    minPrice:'Mechanical Minimum Price',timesPrice:'current price',mcap:'MCap',
+    floor1:'Floor 1: Slippage',floor1q:v=>`Can ${v} TX pass through?`,
+    floor2:'Floor 2: Demand',floor2q:v=>`${v} working capital`,
+    binding:'← binding',
+    sCor:'Corridors',sTrade:'Trade/Year',sXrp:'XRP Flow/Day',sVel:'⌀ Velocity',
+    wcTitle:'Largest Working Capital Drivers',
+    wcNote:'Commodity corridors (low velocity, large TXs) dominate working capital requirements.',
+    supTitle:p=>`Supply at ${p}% Adoption`,
+    supEscrow:'Escrow (Ripple)',supMM:'MM Working Capital',supETF:'ETF-locked',supFF:'Free Float',
+    ffNote:p=>`Free float: ${p}% of current level`,
+    assumeLabel:'Model Assumptions',
+    aF1:'<span class="hl">Floor 1 (Slippage):</span> Peak TX ÷ (5% supply × 0.2% effective concentration at 0.1% slippage). Determined by the largest corridor type. Commodity = $150–400M, Remittance = $8–20M. Scales linearly with adoption — at 1%, only 1% of full peak TX.',
+    aF2:'<span class="hl">Floor 2 (Structural):</span> Per corridor: daily volume (trade × 2.5) ÷ corridor velocity × 4× buffer × 2 orderbook sides. Sum of all corridors + ETF AUM ($1.1B). Converted to XRP tokens → removed from free float → convex price curve (^1.3).',
+    aWhy:'<span class="hl">Why Floor 1 usually dominates:</span> Commodity corridors (oil, gas) require $200–400M single transactions. XRP needs a much higher price for that than structural demand alone produces. Floor 2 becomes binding at very high adoption (80%+) or if ETF AUM grows significantly.',
+    aData:'<span class="hl">Data:</span> UNCTAD Intra-BRICS Report March 2026 ($1.17T). BIS Triennial Survey. World Bank Remittance Matrix. China Customs. Trade volume ≠ payment flows (×2.5).',
+    methodNote:'Full methodology with formulas, data sources, and known limitations is in the companion file <code>xrp-simulation-methodik.md</code>. Found an error? We welcome feedback.',
+    footerSub:'Mechanics simulation, not a price forecast',
+    empty:'Select at least one corridor',
+    all:'all',none:'none',
+    types:{commodity:'Commodity',trade:'Trade',remittance:'Remittance',sanctioned:'Sanctioned'},
+    presets:{sanctioned:'Sanctioned',brics:'BRICS Core',gulf:'Gulf + Asia',live:'Live (today)',all:'All',reset:'Reset'},
+    groups:{BRICS:'BRICS',Gulf:'Gulf & Middle East',Sanc:'Sanctioned',APAC:'Asia-Pacific',AFLA:'Africa & Latam'},
+    advLabel:'Advanced Parameters',
+    advNote:'Optional — the simulation works with defaults. For stress-testing individual assumptions.',
+    advReset:'Reset to defaults',
+    advP:{mm_pct:'MM Inventory',conc:'Orderbook Concentration',pay_mult:'Payment Multiplier',buf_mult:'MM Buffer',convex:'Convexity Exponent',free_float:'Free Float'},
+    advD:{mm_pct:'Share of total supply held by market makers',conc:'Share of MM inventory within ±1% of midprice',pay_mult:'Trade volume → actual settlement flows',buf_mult:'Volatility buffer on daily working capital',convex:'Price impact of supply contraction',free_float:'Estimated liquid circulating supply'},
+  },
+};
+
+const C=[
+  {id:'cn-ru',g:'BRICS',a:200,f:'🇨🇳🇷🇺',type:'commodity', peakM:300,vel:5, de:'China ↔ Russland',      en:'China ↔ Russia',      dN:'Öl, Gas, Rohstoffe',      eN:'Oil, gas, commodities'},
+  {id:'cn-in',g:'BRICS',a:155,f:'🇨🇳🇮🇳',type:'trade',     peakM:100,vel:10,de:'China ↔ Indien',         en:'China ↔ India',       dN:'Fertigung, Pharma',        eN:'Manufacturing, pharma'},
+  {id:'cn-br',g:'BRICS',a:180,f:'🇨🇳🇧🇷',type:'commodity', peakM:250,vel:5, de:'China ↔ Brasilien',      en:'China ↔ Brazil',      dN:'Soja, Eisenerz',           eN:'Soy, iron ore'},
+  {id:'ru-in',g:'BRICS',a:65, f:'🇷🇺🇮🇳',type:'commodity', peakM:150,vel:5, de:'Russland ↔ Indien',      en:'Russia ↔ India',      dN:'Öl, Rüstung',              eN:'Oil, defense'},
+  {id:'cn-za',g:'BRICS',a:40, f:'🇨🇳🇿🇦',type:'trade',     peakM:80, vel:8, de:'China ↔ Südafrika',      en:'China ↔ South Africa',dN:'Rohstoffe',                eN:'Commodities'},
+  {id:'uae-in',g:'Gulf',a:85, f:'🇦🇪🇮🇳',type:'trade',     peakM:100,vel:12,de:'UAE ↔ Indien',           en:'UAE ↔ India',         dN:'Handel + Remittances',      eN:'Trade + remittances'},
+  {id:'sa-cn',g:'Gulf', a:70, f:'🇸🇦🇨🇳',type:'commodity', peakM:400,vel:3, de:'Saudi ↔ China',          en:'Saudi ↔ China',       dN:'Öl-Settlement',            eN:'Oil settlement'},
+  {id:'qa-ph',g:'Gulf', a:25, f:'🇶🇦🇵🇭',type:'remittance',peakM:10, vel:30,de:'Golf → Philippinen',     en:'Gulf → Philippines',  dN:'Arbeiter-Überweisungen',    eN:'Worker remittances'},
+  {id:'gulf-pk',g:'Gulf',a:30,f:'🇦🇪🇵🇰',type:'remittance',peakM:10, vel:30,de:'Golf → Pakistan',        en:'Gulf → Pakistan',     dN:'Remittances',              eN:'Remittances'},
+  {id:'ir-cn',g:'Sanc', a:30, f:'🇮🇷🇨🇳',type:'sanctioned',peakM:100,vel:5, de:'Iran ↔ China',           en:'Iran ↔ China',        dN:'USDT eingefroren Apr. 2026',eN:'USDT frozen Apr 2026'},
+  {id:'ir-tr',g:'Sanc', a:15, f:'🇮🇷🇹🇷',type:'sanctioned',peakM:50, vel:5, de:'Iran ↔ Türkei',          en:'Iran ↔ Turkey',       dN:'Grauer Korridor',          eN:'Gray corridor'},
+  {id:'ru-tr',g:'Sanc', a:55, f:'🇷🇺🇹🇷',type:'sanctioned',peakM:100,vel:5, de:'Russland ↔ Türkei',      en:'Russia ↔ Turkey',     dN:'Energie, Tourismus',       eN:'Energy, tourism'},
+  {id:'asean',g:'APAC', a:300,f:'🌏',     type:'trade',     peakM:80, vel:15,de:'ASEAN intern',           en:'ASEAN internal',      dN:'10 Länder, fragmentiert',   eN:'10 countries, fragmented'},
+  {id:'jp-sea',g:'APAC',a:120,f:'🇯🇵🌏', type:'remittance',peakM:20, vel:25,de:'Japan → SEA',            en:'Japan → SEA',         dN:'SBI Remit LIVE',           eN:'SBI Remit LIVE'},
+  {id:'kr-sea',g:'APAC',a:60, f:'🇰🇷🌏', type:'trade',     peakM:50, vel:15,de:'Korea → SEA',            en:'Korea → SEA',         dN:'Kyobo Life Pilot',         eN:'Kyobo Life pilot'},
+  {id:'ng',   g:'AFLA', a:45, f:'🇳🇬🌍', type:'trade',     peakM:50, vel:10,de:'Nigeria ↔ Welt',          en:'Nigeria ↔ World',     dN:'Öl + Diaspora',            eN:'Oil + diaspora'},
+  {id:'eg',   g:'AFLA', a:20, f:'🇪🇬🇦🇪',type:'remittance',peakM:8,  vel:30,de:'Ägypten ↔ Golf',          en:'Egypt ↔ Gulf',        dN:'Remittances',              eN:'Remittances'},
+  {id:'br-ar',g:'AFLA', a:25, f:'🇧🇷🇦🇷',type:'trade',     peakM:40, vel:10,de:'Brasilien ↔ Argentinien', en:'Brazil ↔ Argentina',  dN:'Mercosur',                 eN:'Mercosur'},
+  {id:'mx',   g:'AFLA', a:40, f:'🇲🇽🌎', type:'remittance',peakM:15, vel:25,de:'Mexiko ↔ Latam',          en:'Mexico ↔ Latam',      dN:'Remittances',              eN:'Remittances'},
+];
+
+const GK=['BRICS','Gulf','Sanc','APAC','AFLA'];
+const PR=[
+  {key:'sanctioned',ids:['ir-cn','ir-tr','ru-tr','ru-in']},
+  {key:'brics',ids:['cn-ru','cn-in','cn-br','ru-in','cn-za']},
+  {key:'gulf',ids:['uae-in','sa-cn','qa-ph','gulf-pk','jp-sea','kr-sea']},
+  {key:'live',ids:['jp-sea','kr-sea','qa-ph'],adopt:1},
+  {key:'all',ids:C.map(c=>c.id)},
+];
+
+let sel=new Set(PR[1].ids), adopt=20, asmOpen=false, advOpen=false;
+
+// Advanced parameter config
+const ADV=[
+  {key:'mm_pct',   get:()=>MM_PCT,    set:v=>{MM_PCT=v},    min:0.01, max:0.15, step:0.01,  fmt:v=>(v*100).toFixed(0)+'%'},
+  {key:'conc',     get:()=>CONC,      set:v=>{CONC=v},      min:0.0005,max:0.01,step:0.0005,fmt:v=>(v*100).toFixed(2)+'%'},
+  {key:'pay_mult', get:()=>PAY_MULT,  set:v=>{PAY_MULT=v},  min:1.5,  max:4.0,  step:0.1,   fmt:v=>v.toFixed(1)+'×'},
+  {key:'buf_mult', get:()=>BUF_MULT,  set:v=>{BUF_MULT=v},  min:2,    max:8,    step:0.5,   fmt:v=>v.toFixed(1)+'×'},
+  {key:'convex',   get:()=>CONVEX,    set:v=>{CONVEX=v},     min:1.0,  max:2.0,  step:0.1,   fmt:v=>v.toFixed(1)},
+  {key:'free_float',get:()=>FREE_FLOAT,set:v=>{FREE_FLOAT=v},min:5e9,  max:30e9, step:1e9,   fmt:v=>(v/1e9).toFixed(0)+'B'},
+];
+
+const fmt=n=>{if(n>=1e12)return`$${(n/1e12).toFixed(1)}T`;if(n>=1e9)return`$${(n/1e9).toFixed(1)}B`;if(n>=1e6)return`$${(n/1e6).toFixed(0)}M`;return`$${(n/1e3).toFixed(0)}K`};
+const fmtP=p=>{if(p>=1000)return`$${p.toFixed(0)}`;if(p>=10)return`$${p.toFixed(1)}`;if(p>=1)return`$${p.toFixed(2)}`;return`$${p.toFixed(3)}`};
+const fmtT=n=>{if(n>=1e9)return`${(n/1e9).toFixed(1)}B`;if(n>=1e6)return`${(n/1e6).toFixed(0)}M`;return`${(n/1e3).toFixed(0)}K`};
+const pc=p=>{if(p<=CURRENT_PRICE)return'price-low';if(p<=CURRENT_PRICE*5)return'price-mid';if(p<=CURRENT_PRICE*20)return'price-high';return'price-extreme'};
+
+function compute(){
+  const sc=C.filter(c=>sel.has(c.id));
+  if(!sc.length)return null;
+  const af=adopt/100, txS=af; // linear — no artificial floor
+  const totA=sc.reduce((s,c)=>s+c.a,0);
+  const peakTx=Math.max(...sc.map(c=>c.peakM*1e6*txS));
+  const xrpDay=sc.reduce((s,c)=>s+(c.a*1e9*PAY_MULT*af)/365,0);
+  const wV=sc.reduce((s,c)=>s+c.vel*(c.a/totA),0);
+
+  // Floor 1
+  const effTok=SUPPLY*MM_PCT*CONC*(INST_SLIP/REF_SLIP);
+  const f1=peakTx/effTok;
+
+  // Floor 2
+  const totWC=sc.reduce((s,c)=>{const dv=(c.a*1e9*PAY_MULT*af)/365;return s+(dv/c.vel)*BUF_MULT*2},0);
+  let price=CURRENT_PRICE,mmL=0,etfL=0,totL=0,ff=FREE_FLOAT;
+  for(let i=0;i<50;i++){
+    mmL=price>0.01?totWC/price:0; etfL=price>0.01?ETF_USD/price:0;
+    totL=mmL+etfL+80e6; ff=Math.max(FREE_FLOAT-totL,100e6);
+    const np=CURRENT_PRICE*Math.pow(FREE_FLOAT/ff,CONVEX);
+    if(Math.abs(np-price)<0.01){price=np;break}
+    price=price*0.4+np*0.6;
+  }
+  const f2=price;
+  mmL=f2>0.01?totWC/f2:0; etfL=f2>0.01?ETF_USD/f2:0;
+  totL=mmL+etfL+80e6; ff=Math.max(FREE_FLOAT-totL,100e6);
+
+  const eff=Math.max(f1,f2), binding=f1>=f2?'slippage':'structural';
+  const wcByC=sc.map(c=>{const dv=(c.a*1e9*PAY_MULT*af)/365;return{...c,wc:(dv/c.vel)*BUF_MULT*2}}).sort((a,b)=>b.wc-a.wc);
+  return{sc,totA,xrpDay,peakTx,wV,f1,f2,eff,binding,totWC,mmL,etfL,totL,ff,wcByC,txS};
+}
+
+function render(){
+  const t=I[lang],r=compute();
+  document.getElementById('h-title').textContent=t.title;
+  document.getElementById('h-sub').textContent=t.sub;
+  document.getElementById('d-text').textContent=t.disclaimer;
+  document.getElementById('lang-btn').textContent=lang==='de'?'EN':'DE';
+  document.getElementById('a-label').textContent=t.adoptLabel;
+  document.getElementById('a-val').textContent=adopt+'%';
+  document.getElementById('a-lo').textContent=t.adoptLo;
+  document.getElementById('a-mi').textContent=t.adoptMi;
+  document.getElementById('a-hi').textContent=t.adoptHi;
+  document.getElementById('assume-label').textContent=t.assumeLabel;
+  document.getElementById('f-sub').textContent=t.footerSub;
+  document.getElementById('method-note').innerHTML=t.methodNote;
+  document.getElementById('assume-content').innerHTML=`<p>${t.aF1}</p><p>${t.aF2}</p><p>${t.aWhy}</p><p>${t.aData}</p>`;
+  document.documentElement.lang=lang;
+  document.getElementById('a-note').textContent=r?t.adoptNote(adopt,(r.txS*100).toFixed(0)):'';
+
+  // Advanced panel labels
+  document.getElementById('adv-label').textContent=t.advLabel;
+  document.getElementById('adv-note').textContent=t.advNote;
+  document.getElementById('adv-reset-txt').textContent=t.advReset;
+
+  // Advanced sliders
+  document.getElementById('adv-sliders').innerHTML=ADV.map((p,i)=>{
+    const v=p.get(), isDefault=Math.abs(v-DEFAULTS[p.key==='mm_pct'?'MM_PCT':p.key==='conc'?'CONC':p.key==='pay_mult'?'PAY_MULT':p.key==='buf_mult'?'BUF_MULT':p.key==='convex'?'CONVEX':'FREE_FLOAT'])<1e-9;
+    const valColor=isDefault?'var(--text2)':'var(--accent)';
+    return`<div style="margin-bottom:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:3px;">
+        <span style="font-size:12px;color:var(--text2);font-weight:500">${t.advP[p.key]}</span>
+        <span class="mono" style="font-size:13px;font-weight:600;color:${valColor}">${p.fmt(v)}</span>
+      </div>
+      <input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}" oninput="setAdv(${i},+this.value)" style="width:100%"/>
+      <div style="font-size:10px;color:var(--text3);margin-top:2px">${t.advD[p.key]}</div>
+    </div>`;
+  }).join('');
+
+  // Presets
+  document.getElementById('presets').innerHTML=PR.map(p=>
+    `<button class="preset-btn" onclick="applyP('${p.key}')">${t.presets[p.key]}</button>`
+  ).join('')+`<button class="preset-btn" onclick="resetS()" style="color:var(--text3)">${t.presets.reset}</button>`;
+
+  // Corridors
+  document.getElementById('corridors').innerHTML=GK.map(gk=>{
+    const gc=C.filter(c=>c.g===gk);
+    const sv=gc.filter(c=>sel.has(c.id)).reduce((s,c)=>s+c.a*1e9,0);
+    return`<div class="group group-${gk}">
+      <div class="group-head">
+        <span class="group-name">${t.groups[gk]}</span>
+        <div style="display:flex;align-items:center;gap:4px;">
+          <span class="group-vol">${fmt(sv)}/yr</span>
+          <button class="group-btn all" onclick="grpAll('${gk}')">${t.all}</button>
+          <button class="group-btn none" onclick="grpNone('${gk}')">${t.none}</button>
+        </div>
+      </div>
+      ${gc.map(c=>{
+        const on=sel.has(c.id),nm=lang==='de'?c.de:c.en,nt=lang==='de'?c.dN:c.eN;
+        return`<label class="cor-row ${on?'active':''}">
+          <input type="checkbox" ${on?'checked':''} onchange="togC('${c.id}')"/>
+          <div class="cor-info">
+            <div class="cor-top"><span class="cor-name">${c.f} ${nm}</span><span class="cor-vol">$${c.a}B</span></div>
+            <div class="cor-meta">
+              <span class="cor-type type-${c.type}">${t.types[c.type]}</span>
+              <span class="cor-detail">Peak $${c.peakM}M · ${c.vel}× vel</span>
+              <span class="cor-note">— ${nt}</span>
+            </div>
+          </div>
+        </label>`;
+      }).join('')}
+    </div>`;
+  }).join('');
+
+  // Results
+  const res=document.getElementById('results');
+  if(!r){res.innerHTML=`<div class="card empty">${t.empty}</div>`;return}
+
+  const supR=[
+    {l:t.supEscrow,v:39e9,cls:'bar-gray'},{l:t.supMM,v:r.mmL,cls:'bar-accent'},
+    {l:t.supETF,v:r.etfL,cls:'bar-blue'},{l:t.supFF,v:r.ff,cls:'bar-green'},
+  ].filter(s=>s.v>0);
+  const totBar=SUPPLY+39e9;
+
+  res.innerHTML=`
+    <div class="result-card fade-in">
+      <div style="text-align:center;margin-bottom:18px;">
+        <div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">${t.minPrice}</div>
+        <div class="mono ${pc(r.eff)}" style="font-size:48px;font-weight:700;line-height:1;">${fmtP(r.eff)}</div>
+        <div style="font-size:13px;color:var(--text2);margin-top:8px;">${(r.eff/CURRENT_PRICE).toFixed(1)}× ${t.timesPrice} · ${t.mcap}: ${fmt(r.eff*SUPPLY)}</div>
+      </div>
+      <div class="floor-grid">
+        <div class="floor-card ${r.binding==='slippage'?'binding':'dim'}">
+          <div style="font-size:11px;color:var(--text2)">${t.floor1}</div>
+          <div style="font-size:10px;color:var(--text3);margin:3px 0 6px">${t.floor1q(fmt(r.peakTx))}</div>
+          <div class="mono ${pc(r.f1)}" style="font-size:20px;font-weight:700">${fmtP(r.f1)}</div>
+          ${r.binding==='slippage'?`<div style="font-size:10px;color:var(--accent);margin-top:4px">${t.binding}</div>`:''}
+        </div>
+        <div class="floor-card ${r.binding==='structural'?'binding':'dim'}">
+          <div style="font-size:11px;color:var(--text2)">${t.floor2}</div>
+          <div style="font-size:10px;color:var(--text3);margin:3px 0 6px">${t.floor2q(fmt(r.totWC))}</div>
+          <div class="mono ${pc(r.f2)}" style="font-size:20px;font-weight:700">${fmtP(r.f2)}</div>
+          ${r.binding==='structural'?`<div style="font-size:10px;color:var(--accent);margin-top:4px">${t.binding}</div>`:''}
+        </div>
+      </div>
+      <div class="stats-grid">
+        <div class="stat"><div class="stat-label">${t.sCor}</div><div class="stat-val" style="color:var(--text)">${r.sc.length}</div></div>
+        <div class="stat"><div class="stat-label">${t.sTrade}</div><div class="stat-val" style="color:var(--text)">${fmt(r.totA*1e9)}</div></div>
+        <div class="stat"><div class="stat-label">${t.sXrp}</div><div class="stat-val" style="color:var(--accent)">${fmt(r.xrpDay)}</div></div>
+        <div class="stat"><div class="stat-label">${t.sVel}</div><div class="stat-val" style="color:var(--text)">${r.wV.toFixed(0)}×</div></div>
+      </div>
+    </div>
+    <div class="card fade-in">
+      <h2 style="font-size:11px;font-family:'Open Sans',sans-serif;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:10px">${t.wcTitle}</h2>
+      ${r.wcByC.slice(0,5).map(c=>{
+        const pct=r.totWC>0?(c.wc/r.totWC)*100:0;const nm=lang==='de'?c.de:c.en;
+        return`<div class="bar-row"><div class="bar-label">${c.f} ${nm}</div><div class="bar-track"><div class="bar-fill bar-gold" style="width:${Math.max(pct,1)}%"></div></div><div class="bar-val">${fmt(c.wc)}</div></div>`;
+      }).join('')}
+      <div style="font-size:11px;color:var(--text3);margin-top:8px">${t.wcNote}</div>
+    </div>
+    <div class="card fade-in">
+      <h2 style="font-size:11px;font-family:'Open Sans',sans-serif;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:10px">${t.supTitle(adopt)}</h2>
+      ${supR.map(s=>{const pct=(s.v/totBar)*100;
+        return`<div class="bar-row"><div class="bar-label">${s.l}</div><div class="bar-track"><div class="bar-fill ${s.cls}" style="width:${Math.max(pct,0.3)}%"></div></div><div class="bar-val">${fmtT(s.v)}</div></div>`;
+      }).join('')}
+      <div style="font-size:11px;color:var(--text3);margin-top:8px;text-align:center">${t.ffNote(((r.ff/FREE_FLOAT)*100).toFixed(0))}</div>
+    </div>`;
+}
+
+function toggleLang(){lang=lang==='de'?'en':'de';render()}
+function togC(id){sel.has(id)?sel.delete(id):sel.add(id);render()}
+function grpAll(g){C.filter(c=>c.g===g).forEach(c=>sel.add(c.id));render()}
+function grpNone(g){C.filter(c=>c.g===g).forEach(c=>sel.delete(c.id));render()}
+function applyP(k){const p=PR.find(x=>x.key===k);if(p){sel=new Set(p.ids);if(p.adopt){adopt=p.adopt;document.getElementById('a-slider').value=adopt}render()}}
+function resetS(){sel=new Set();render()}
+function toggleAssume(){
+  asmOpen=!asmOpen;
+  document.getElementById('assume-body').classList.toggle('open',asmOpen);
+  document.getElementById('assume-arrow').textContent=asmOpen?'▲':'▼';
+  document.getElementById('assume-btn').style.borderRadius=asmOpen?'10px 10px 0 0':'10px';
+}
+function toggleAdv(){
+  advOpen=!advOpen;
+  document.getElementById('adv-body').classList.toggle('open',advOpen);
+  document.getElementById('adv-arrow').textContent=advOpen?'▲':'▼';
+  document.getElementById('adv-btn').style.borderRadius=advOpen?'10px 10px 0 0':'10px';
+}
+function setAdv(i,v){ADV[i].set(v);render()}
+function resetAdv(){
+  MM_PCT=DEFAULTS.MM_PCT;CONC=DEFAULTS.CONC;PAY_MULT=DEFAULTS.PAY_MULT;
+  BUF_MULT=DEFAULTS.BUF_MULT;CONVEX=DEFAULTS.CONVEX;FREE_FLOAT=DEFAULTS.FREE_FLOAT;
+  render();
+}
+document.getElementById('a-slider').addEventListener('input',e=>{adopt=+e.target.value;render()});
+render();
+</script>
+</body>
+</html>
